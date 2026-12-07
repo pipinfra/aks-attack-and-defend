@@ -1,0 +1,99 @@
+# Kyverno lab — AKS k8s-cluster. All three policies are scoped to namespace kyverno-lab
+# so they don't break other labs (e.g. wi-test uses an untagged image).
+#
+# 1. VALIDATE  — reject images without a tag or with :latest
+# 2. MUTATE    — add allowPrivilegeEscalation: false to containers that don't set it
+# 3. GENERATE  — create a default-deny NetworkPolicy in every namespace labeled netpol=default-deny
+#
+# Prerequisite: install Kyverno with Helm (see Lab_Rebuild_Guide.html, Part B3).
+
+# Extra RBAC so Kyverno may create NetworkPolicies (needed by policy 3)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:generate-networkpolicies
+  labels:
+    rbac.kyverno.io/aggregate-to-background-controller: "true"
+    rbac.kyverno.io/aggregate-to-admission-controller: "true"
+rules:
+- apiGroups: ["networking.k8s.io"]
+  resources: ["networkpolicies"]
+  verbs: ["create", "update", "patch", "delete", "get", "list", "watch"]
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+  - name: require-image-tag
+    match:
+      any:
+      - resources:
+          kinds: ["Pod"]
+          namespaces: ["kyverno-lab"]
+    validate:
+      message: "An image tag is required (e.g. nginx:1.27)."
+      pattern:
+        spec:
+          containers:
+          - image: "*:*"
+  - name: block-latest-tag
+    match:
+      any:
+      - resources:
+          kinds: ["Pod"]
+          namespaces: ["kyverno-lab"]
+    validate:
+      message: "The mutable tag ':latest' is not allowed — pin a version."
+      pattern:
+        spec:
+          containers:
+          - image: "!*:latest"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: add-no-privilege-escalation
+spec:
+  rules:
+  - name: default-allow-privilege-escalation-false
+    match:
+      any:
+      - resources:
+          kinds: ["Pod"]
+          namespaces: ["kyverno-lab"]
+    mutate:
+      patchStrategicMerge:
+        spec:
+          containers:
+          - (name): "*"
+            securityContext:
+              +(allowPrivilegeEscalation): false
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: generate-default-deny-netpol
+spec:
+  rules:
+  - name: default-deny-on-new-namespace
+    match:
+      any:
+      - resources:
+          kinds: ["Namespace"]
+          selector:
+            matchLabels:
+              netpol: default-deny
+    generate:
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      name: default-deny-all
+      namespace: "{{request.object.metadata.name}}"
+      synchronize: true
+      data:
+        spec:
+          podSelector: {}
+          policyTypes: ["Ingress", "Egress"]

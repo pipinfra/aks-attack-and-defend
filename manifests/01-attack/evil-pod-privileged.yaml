@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: evil-pod
+  namespace: myapp
+spec:
+  containers:
+    - name: evil
+      image: ubuntu
+      command: ["sleep", "infinity"]
+      securityContext:
+        privileged: true

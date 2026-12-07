@@ -1,0 +1,11 @@
+# Copy to backend.tf and fill in your own values.
+# Entra ID authentication is used instead of storage account keys.
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "<STATE_RESOURCE_GROUP>"
+    storage_account_name = "<STATE_STORAGE_ACCOUNT>"
+    container_name       = "tfstate"
+    key                  = "aks/cluster.tfstate"
+    use_azuread_auth     = true
+  }
+}
